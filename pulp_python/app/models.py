@@ -114,6 +114,7 @@ class PythonDistribution(Distribution, AutoAddObjPermsMixin):
                             publication.published_artifact.select_related(
                                 "content_artifact",
                                 "content_artifact__artifact",
+                                "content_artifact__artifact__pulp_domain",
                             )
                             .get(relative_path=rel_path)
                             .content_artifact
