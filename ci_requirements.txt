@@ -1,0 +1,1 @@
+pulpcore @ git+https://github.com/pulp/pulpcore.git@refs/pull/8400/head

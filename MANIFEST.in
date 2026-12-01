@@ -13,3 +13,4 @@ include pulp_python/tests/functional/assets/*
 exclude releasing.md
 
 exclude .gitleaks.toml
+exclude ci_requirements.txt
