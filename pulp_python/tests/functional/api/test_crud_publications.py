@@ -2,6 +2,7 @@ import random
 from urllib.parse import urljoin
 
 import pytest
+import requests
 from pypi_simple import PyPISimple
 
 from pulp_python.tests.functional.constants import (
@@ -62,6 +63,14 @@ def test_all_content_published(python_publication_workflow, python_distribution_
         url, PYTHON_SM_FIXTURE_RELEASES, sha_digests=PYTHON_SM_FIXTURE_CHECKSUMS
     )
     assert proper is True, msgs
+
+    for path in ("simple/", "simple/aiohttp/"):
+        response = requests.get(urljoin(distro.base_url, path), allow_redirects=False)
+        assert response.status_code == 302
+        content_url = urljoin(response.url, response.headers["Location"])
+        response = requests.get(content_url, allow_redirects=False)
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].split(";", 1)[0] == "text/html"
 
 
 @pytest.mark.parallel
