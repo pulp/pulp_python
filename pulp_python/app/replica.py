@@ -38,8 +38,10 @@ class PythonReplicator(Replicator):
 
         return None
 
-    def repository_extra_fields(self, remote):
-        return {"autopublish": False}
+    def repository_extra_fields(self, remote, **kwargs):
+        fields = super().repository_extra_fields(remote, **kwargs)
+        fields.update({"autopublish": False})
+        return fields
 
     def sync_params(self, repository, remote):
         return {"remote_pk": str(remote.pk), "repository_pk": str(repository.pk), "mirror": True}
