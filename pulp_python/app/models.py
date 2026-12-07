@@ -96,9 +96,12 @@ class PythonDistribution(Distribution, AutoAddObjPermsMixin):
         elif path.match("pypi/*/json"):
             name = path.parts[1]
         elif len(path.parts) and path.parts[0] == "simple":
-            # Temporary fix for PublishedMetadata not being properly served from remote storage
+            # Keep index pages on the distribution origin so their relative links work.
+            # The content handler already serves local storage directly.
             # https://github.com/pulp/pulp_python/issues/413
-            if domain.storage_class != "pulpcore.app.models.storage.FileSystem":
+            # Older pulpcore versions expose only the storage class path.
+            backend = getattr(domain, "storage_backend", domain.storage_class)
+            if backend not in ("filesystem", "pulpcore.app.models.storage.FileSystem"):
                 if self.publication or self.repository:
                     try:
                         publication = self.publication or Publication.objects.filter(
