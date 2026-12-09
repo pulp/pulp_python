@@ -35,7 +35,6 @@ from pulpcore.plugin.util import get_domain, get_domain_pk
 
 from .provenance import Provenance
 from .utils import (
-    PULL_THROUGH_PARAM,
     PYPI_LAST_SERIAL,
     PYPI_SERIAL_CONSTANT,
     artifact_to_metadata_artifact,
@@ -367,15 +366,10 @@ class PythonRemote(Remote, AutoAddObjPermsMixin):
         """Get url for remote_artifact, content app requests need a signed pull-through token."""
         if request is None:
             return super().get_remote_artifact_url(relative_path)
-        if not (token := request.query.get(PULL_THROUGH_PARAM)):
-            return None
+        # Pull-through links are <token>/<filename>, relative_path is also the package's
+        # metadata file when pulpcore saves the downloaded package
+        token = PurePath(request.path).parent.name
         filename = PurePath(relative_path or "").name
-        # pip adds ".metadata" to the end of the url (the token) instead of the url path
-        if token.endswith(".metadata"):
-            token = token.removesuffix(".metadata")
-            if not filename.endswith(".metadata"):
-                filename = f"{filename}.metadata"
-                setattr(self, "_real_relative_path", filename)
         if resolved := unsign_pull_through_token(self, token, filename):
             url, sha256 = resolved
             if sha256:
@@ -385,8 +379,6 @@ class PythonRemote(Remote, AutoAddObjPermsMixin):
 
     def get_remote_artifact_content_type(self, relative_path=None):
         """Return PythonPackageContent, except for metadata artifacts."""
-        if hasattr(self, "_real_relative_path"):
-            relative_path = getattr(self, "_real_relative_path")
         if relative_path and relative_path.endswith(".metadata"):
             return None
         return PythonPackageContent
