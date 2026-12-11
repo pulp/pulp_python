@@ -23,11 +23,13 @@ class PythonReplicator(Replicator):
     remote_model_serializer_name = "PythonRemoteSerializer"
     sync_task = python_sync
 
-    def remote_extra_fields(self, upstream_distribution):
+    def remote_extra_fields(self, upstream_distribution, **kwargs):
+        fields = super().remote_extra_fields(upstream_distribution, **kwargs)
         # This could be dangerous since python remotes are default 'on_demand'
         # Upstream sources could be entirely 'on_demand' and this replicator policy would heavily
         # strain the upstream Pulp.
-        return {"policy": "immediate", "prereleases": True}
+        fields.update({"policy": "immediate", "prereleases": True})
+        return fields
 
     def url(self, upstream_distribution):
         # Ignore distributions that are only pull-through
