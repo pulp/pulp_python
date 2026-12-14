@@ -42,7 +42,7 @@ jobs:
 
       - name: "Install python dependencies"
         run: |
-          uv pip install gitpython packaging -r plugin_template/requirements.txt
+          uv pip install -r plugin_template/requirements.txt
 
       - name: "Configure Git with pulpbot name and email"
         run: |
