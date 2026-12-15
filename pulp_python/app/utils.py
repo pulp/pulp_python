@@ -37,7 +37,6 @@ SUPPORTED_METADATA_VERSIONS = ("1.0", "1.1", "1.2", "2.0", "2.1", "2.2", "2.3", 
 
 SIMPLE_API_VERSION = "1.1"
 
-PULL_THROUGH_PARAM = "pt"
 PULL_THROUGH_SALT = "pulp_python.pull_through"
 
 PYPI_SIMPLE_V1_HTML = "application/vnd.pypi.simple.v1+html"
@@ -789,8 +788,11 @@ def sign_pull_through_path(remote, filename, url, sha256=None, metadata_sha256=N
         data["s"] = sha256
     if metadata_sha256:
         data["m"] = metadata_sha256
-    token = _pull_through_signer(remote).sign_object(data, compress=True)
-    return f"{filename}?{PULL_THROUGH_PARAM}={token}"
+    # Uncompressed tokens never start with ".", which would make a hidden path segment
+    token = _pull_through_signer(remote).sign_object(data)
+    # The token goes in the path, so ".metadata" added by clients (pip adds it to the end of the
+    # whole url) gives the metadata its own path, apart from the package
+    return f"{token}/{filename}"
 
 
 def unsign_pull_through_token(remote, token, filename):

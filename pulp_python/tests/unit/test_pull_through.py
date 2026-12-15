@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 
 from pulp_python.app.utils import (
-    PULL_THROUGH_PARAM,
     sign_pull_through_path,
     unsign_pull_through_token,
 )
@@ -23,7 +22,7 @@ def _remote(**kwargs):
 
 def _token(remote, **kwargs):
     path = sign_pull_through_path(remote, FILENAME, URL, **kwargs)
-    filename, token = path.split(f"?{PULL_THROUGH_PARAM}=")
+    token, filename = path.split("/")
     assert filename == FILENAME
     return token
 

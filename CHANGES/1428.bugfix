@@ -1,0 +1,1 @@
+Fixed pull-through links serving a package in place of its metadata, or the other way around. Pull-through links have a new format, refresh cached simple index pages to replace old links.

@@ -16,6 +16,14 @@ from pulp_python.tests.functional.constants import (
 )
 
 
+def pull_through_token(distro, url):
+    """Returns the signed token of a pull-through link, None for a link to local content."""
+    parent = urlsplit(url).path.rpartition("/")[0]
+    if parent.endswith(f"/{distro.base_path}"):
+        return None
+    return parent.rpartition("/")[2]
+
+
 def test_pull_through_install(
     python_bindings, python_remote_factory, python_distribution_factory, delete_orphans_pre
 ):
@@ -54,8 +62,10 @@ def test_pull_through_simple(python_remote_factory, python_distribution_factory,
     assert len(project_page.packages) == 2
     for package in project_page.packages:
         assert package.filename in PYTHON_XS_FIXTURE_CHECKSUMS
-        relative_path = f"{distro.base_path}/{package.filename}?pt="
-        assert urljoin(pulp_content_url, relative_path) in package.url
+        token = pull_through_token(distro, package.url)
+        assert token
+        relative_path = f"{distro.base_path}/{token}/{package.filename}"
+        assert urljoin(pulp_content_url, relative_path) == package.url
         assert PYTHON_XS_FIXTURE_CHECKSUMS[package.filename] == package.digests["sha256"]
 
 
@@ -134,7 +144,7 @@ def test_pull_through_with_repo(
     url = urljoin(distro.base_url, "simple/aiohttp/")
     project_page = ProjectPage.from_response(requests.get(url), "aiohttp")
     for package in sample(project_page.packages, 3):
-        assert "?pt=" in package.url
+        assert pull_through_token(distro, package.url)
         r = requests.get(package.url)
         assert r.status_code == 200
 
@@ -172,12 +182,14 @@ def test_pull_through_local_only(
     url = f"{distro.base_url}simple/pulpcore/"
     r = requests.get(url)
     assert r.status_code == 200
-    assert "?pt=" not in r.text
+    packages = ProjectPage.from_response(r, "pulpcore").packages
+    assert not any(pull_through_token(distro, p.url) for p in packages)
 
     url = f"{distro.base_url}simple/shelf-reader/"
     r = requests.get(url)
     assert r.status_code == 200
-    assert "?pt=" in r.text
+    packages = ProjectPage.from_response(r, "shelf-reader").packages
+    assert all(pull_through_token(distro, p.url) for p in packages)
 
     url = f"{distro.base_url}simple/pulp_python/"
     r = requests.get(url)
@@ -240,6 +252,70 @@ def test_pull_through_metadata(python_remote_factory, python_distribution_factor
 
 
 @pytest.mark.parallel
+def test_pull_through_metadata_cached_package(python_remote_factory, python_distribution_factory):
+    """
+    Tests that a package and its metadata never get served for each other (#1428).
+
+    Only reproduces #1428 with CACHE_ENABLED.
+    """
+    remote = python_remote_factory(includes=["pytz"])
+    distro = python_distribution_factory(remote=remote.pulp_href)
+
+    url = f"{distro.base_url}simple/pytz/"
+    project_page = ProjectPage.from_response(requests.get(url), "pytz")
+    filename1 = "pytz-2023.2-py2.py3-none-any.whl"
+    filename2 = "pytz-2023.3-py2.py3-none-any.whl"
+    package1 = next(p for p in project_page.packages if p.filename == filename1)
+    package2 = next(p for p in project_page.packages if p.filename == filename2)
+
+    # The package first, then its metadata the way pip asks for it
+    r = requests.get(package1.url)
+    assert sha256(r.content).hexdigest() == package1.digests["sha256"]
+    r = requests.get(f"{package1.url}.metadata")
+    assert sha256(r.content).hexdigest() == package1.metadata_digests["sha256"]
+
+    # The metadata first, then the package
+    r = requests.get(f"{package2.url}.metadata")
+    assert sha256(r.content).hexdigest() == package2.metadata_digests["sha256"]
+    r = requests.get(package2.url)
+    assert sha256(r.content).hexdigest() == package2.digests["sha256"]
+
+
+@pytest.mark.parallel
+def test_pull_through_metadata_after_package_added(
+    python_bindings,
+    pulpcore_bindings,
+    python_repo_factory,
+    python_remote_factory,
+    python_distribution_factory,
+    monitor_task,
+):
+    """Tests that a pull-through link serves metadata after its package is added (#1453)."""
+    remote = python_remote_factory(url=PYPI_URL, includes=["pip"])
+    repo = python_repo_factory()
+    distro = python_distribution_factory(repository=repo.pulp_href, remote=remote.pulp_href)
+
+    url = f"{distro.base_url}simple/pip/"
+    project_page = ProjectPage.from_response(requests.get(url), "pip")
+    filename = "pip-26.0.1-py3-none-any.whl"
+    package = next(p for p in project_page.packages if p.filename == filename)
+    assert package.has_metadata
+
+    # Another client downloads the package, which adds it to the repository
+    r = requests.get(package.url)
+    assert r.status_code == 200
+    for task in pulpcore_bindings.TasksApi.list(reserved_resources=repo.prn).results:
+        monitor_task(task.pulp_href)
+    repo = python_bindings.RepositoriesPythonApi.read(repo.pulp_href)
+    assert repo.latest_version_href[-2] == "1"
+
+    # The first client asks for the metadata through its link, the way pip does
+    r = requests.get(f"{package.url}.metadata")
+    assert r.status_code == 200
+    assert sha256(r.content).hexdigest() == package.metadata_digests["sha256"]
+
+
+@pytest.mark.parallel
 def test_pull_through_rejects_bad_links(python_remote_factory, python_distribution_factory):
     """Tests that pull-through only downloads files from links signed for the distro's remote."""
     remote = python_remote_factory(includes=["shelf-reader"])
@@ -249,7 +325,9 @@ def test_pull_through_rejects_bad_links(python_remote_factory, python_distributi
 
     url = f"{distro.base_url}simple/shelf-reader/"
     package1, package2 = ProjectPage.from_response(requests.get(url), "shelf-reader").packages
-    token1 = package1.url.split("?pt=")[1]
+    token1 = pull_through_token(distro, package1.url)
+    token2 = pull_through_token(distro, package2.url)
+    assert token1 and token2
 
     # Tampered token
     tampered = token1[:-1] + ("A" if token1[-1] != "A" else "B")
@@ -257,7 +335,7 @@ def test_pull_through_rejects_bad_links(python_remote_factory, python_distributi
     assert r.status_code == 404
 
     # Token used for another file
-    r = requests.get(package2.url.replace(package2.url.split("?pt=")[1], token1))
+    r = requests.get(package2.url.replace(token2, token1))
     assert r.status_code == 404
 
     # Token used on a distribution with another remote
@@ -320,7 +398,7 @@ def test_pull_through_metadata_with_repo(
     filename = "pip-26.0.1-py3-none-any.whl"
     package = next(p for p in project_page.packages if p.filename == filename)
     assert package.has_metadata
-    assert "?pt=" in package.url
+    assert pull_through_token(distro, package.url)
 
     # Retrieve the metadata and assert the content was not saved to the repository
     parts = urlsplit(package.url)
@@ -331,7 +409,7 @@ def test_pull_through_metadata_with_repo(
     project_page = ProjectPage.from_response(requests.get(pip_url), "pip")
     package = next(p for p in project_page.packages if p.filename == filename)
     assert package.has_metadata
-    assert "?pt=" in package.url
+    assert pull_through_token(distro, package.url)
 
     # Now retrieve the package and assert the content was saved with metadata
     r = requests.get(package.url)
@@ -344,7 +422,7 @@ def test_pull_through_metadata_with_repo(
     # Check the simple page is updated to point to the local repository
     project_page = ProjectPage.from_response(requests.get(pip_url), "pip")
     package = next(p for p in project_page.packages if p.filename == filename)
-    assert "?pt=" not in package.url
+    assert not pull_through_token(distro, package.url)
     r = requests.get(package.metadata_url)
     assert r.status_code == 200
     assert sha256(r.content).hexdigest() == package.metadata_digests["sha256"]
