@@ -8,6 +8,14 @@
 
 [//]: # (towncrier release notes start)
 
+## 3.38.3 (2026-12-15) {: #3.38.3 }
+
+#### Bugfixes {: #3.38.3-bugfix }
+
+- Preserved Python package index delivery when the storage implementation changes.
+
+---
+
 ## 3.38.2 (2026-11-25) {: #3.38.2 }
 
 #### Bugfixes {: #3.38.2-bugfix }
