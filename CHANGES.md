@@ -8,6 +8,14 @@
 
 [//]: # (towncrier release notes start)
 
+## 3.38.3 (2026-12-15) {: #3.38.3 }
+
+#### Bugfixes {: #3.38.3-bugfix }
+
+- Preserved Python package index delivery when the storage implementation changes.
+
+---
+
 ## 3.38.2 (2026-11-25) {: #3.38.2 }
 
 #### Bugfixes {: #3.38.2-bugfix }
@@ -66,6 +74,14 @@
 - RSS feed GUIDs are now stable when additional platform wheels arrive for the same release. GUIDs only change when a new PEP 427 build tag is introduced, preventing feed readers from showing duplicate entries for multi-architecture builds.
   [#1381](https://github.com/pulp/pulp_python/issues/1381)
 - Fixed the Integrity API evaluating the entire repository's content query before filtering.
+
+---
+
+## 3.36.8 (2026-12-15) {: #3.36.8 }
+
+#### Bugfixes {: #3.36.8-bugfix }
+
+- Preserved Python package index delivery when the storage implementation changes.
 
 ---
 
